@@ -4,7 +4,8 @@ import { Globe, Mail, MapPin, Hash, Calendar, Edit, Trash2 } from 'lucide-react'
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { OperadorEstrangeiro } from '@/hooks/useOperadorEstrangeiro';
-import { formatCEP } from '@/lib/validation';
+import { formatCEP, formatCPFOrCNPJ } from '@/lib/validation';
+import { formatarDocumentoOperador, isOperadorBrasileiro } from '@/lib/operador-documento';
 
 interface OperadorEstrangeiroCardProps {
   operador: OperadorEstrangeiro;
@@ -72,7 +73,7 @@ export function OperadorEstrangeiroCard({
           {operador.tin && (
             <div className="flex items-center gap-2">
               <Hash size={14} />
-              <span className="font-mono">{operador.tin}</span>
+              <span className="font-mono">{formatarDocumentoOperador(operador.pais.codigo, operador.tin)}</span>
             </div>
           )}
           
@@ -152,8 +153,8 @@ export function OperadorEstrangeiroCard({
             <div className="flex items-center gap-2 text-gray-300">
               <Hash size={16} className="text-[#f59e0b]" />
               <div>
-                <span className="font-medium">TIN:</span> 
-                <span className="ml-2 font-mono bg-gray-700 px-2 py-1 rounded text-xs">{operador.tin}</span>
+                <span className="font-medium">{isOperadorBrasileiro(operador.pais.codigo) ? 'CPF/CNPJ do operador' : 'TIN'}:</span>
+                <span className="ml-2 font-mono bg-gray-700 px-2 py-1 rounded text-xs">{formatarDocumentoOperador(operador.pais.codigo, operador.tin)}</span>
               </div>
             </div>
           )}
@@ -240,7 +241,7 @@ export function OperadorEstrangeiroCard({
             <span className="font-medium">ID:</span> {operador.id}
           </div>
           <div>
-            <span className="font-medium">Catálogo:</span> {operador.catalogo.nome} - {operador.catalogo.cpf_cnpj}
+            <span className="font-medium">Catálogo:</span> {operador.catalogo.nome}{operador.catalogo.cpf_cnpj && ` - ${formatCPFOrCNPJ(operador.catalogo.cpf_cnpj)}`}
           </div>
           <div>
             <span className="font-medium">Inclusão:</span> {formatarData(operador.dataInclusao)}

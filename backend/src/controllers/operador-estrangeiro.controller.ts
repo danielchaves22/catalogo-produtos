@@ -1,6 +1,7 @@
 // backend/src/controllers/operador-estrangeiro.controller.ts
 import { Request, Response } from 'express';
-import { OperadorEstrangeiroService } from '../services/operador-estrangeiro.service';
+import { ConflitoEdicaoOperadorError, OperadorEstrangeiroService } from '../services/operador-estrangeiro.service';
+import { ValidationError } from '../types/validation-error';
 import { logger } from '../utils/logger';
 
 const operadorEstrangeiroService = new OperadorEstrangeiroService();
@@ -72,6 +73,9 @@ export async function criarOperadorEstrangeiro(req: Request, res: Response) {
     const operador = await operadorEstrangeiroService.criar({ ...req.body, superUserId: req.user!.superUserId });
     return res.status(201).json(operador);
   } catch (error: unknown) {
+    if (error instanceof ValidationError) {
+      return res.status(400).json({ error: error.message, details: error.details });
+    }
     logger.error('Erro ao criar operador estrangeiro:', error);
     return res.status(500).json({ 
       error: error instanceof Error ? error.message : 'Erro ao criar operador estrangeiro' 
@@ -90,6 +94,12 @@ export async function atualizarOperadorEstrangeiro(req: Request, res: Response) 
     const operador = await operadorEstrangeiroService.atualizar(Number(id), { ...req.body, superUserId: req.user!.superUserId });
     return res.status(200).json(operador);
   } catch (error: unknown) {
+    if (error instanceof ValidationError) {
+      return res.status(400).json({ error: error.message, details: error.details });
+    }
+    if (error instanceof ConflitoEdicaoOperadorError) {
+      return res.status(409).json({ error: error.message });
+    }
     logger.error(`Erro ao atualizar operador estrangeiro ID ${id}:`, error);
     
     const errorMessage = error instanceof Error ? error.message : `Erro ao atualizar operador estrangeiro ID ${id}`;

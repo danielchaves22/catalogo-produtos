@@ -2,7 +2,7 @@
 
 ## Visão Geral
 
-O módulo **Operador Estrangeiro** permite o cadastro e gerenciamento de fabricantes/produtores estrangeiros conforme especificações do Portal Único Siscomex (PUCOMEX). Este módulo é essencial para operações de importação, permitindo a identificação precisa dos fabricantes dos produtos importados.
+O módulo **Operador Estrangeiro** permite cadastrar e gerenciar fabricantes e produtores brasileiros e estrangeiros no Catálogo de Produtos. O Portal Único Siscomex inclui o Brasil entre os países aceitos desde a [Release Azuis](https://docs.portalunico.siscomex.gov.br/rn/r77-azuis/).
 
 Cada operador está associado a um catálogo específico (`catalogo_id`). O superusuário autenticado somente visualiza e gerencia operadores pertencentes aos seus catálogos.
 
@@ -12,7 +12,7 @@ Cada operador está associado a um catálogo específico (`catalogo_id`). O supe
 
 - **CRUD Completo**: Criar, listar, editar e desativar operadores estrangeiros
 - **Sistema de Versões**: Controle de versões conforme padrão SISCOMEX
-- **Busca Avançada**: Por nome, TIN, país ou cidade
+- A busca permite localizar o operador por nome, CPF/CNPJ, TIN ou país.
 - **Identificações Adicionais**: Suporte para DUNS, LEI, EIN, etc.
 - **Validações**: Validação de dados conforme regras do SISCOMEX
 - **Interface Responsiva**: Design adaptado para desktop e mobile
@@ -32,7 +32,7 @@ Cada operador está associado a um catálogo específico (`catalogo_id`). O supe
 - **id**: Identificador único interno
 - **catalogo_id**: Referência para o catálogo ao qual o operador pertence
 - **pais_codigo**: Referência para tabela `pais`
-- **tin**: Trader Identification Number (formato: BR12345678000101)
+- `tin` guarda a identificação opcional do operador. Para o Brasil, guarda o CPF ou CNPJ completo. Para os demais países, guarda o TIN.
 - **nome**: Razão social do operador estrangeiro
 - **email**: Email de contato
 - **codigo_interno**: Código interno da empresa importadora
@@ -83,7 +83,7 @@ Cada operador está associado a um catálogo específico (`catalogo_id`). O supe
 ```
 GET    /api/v1/operadores-estrangeiros              # Listar todos
 GET    /api/v1/operadores-estrangeiros/:id          # Buscar por ID
-GET    /api/v1/operadores-estrangeiros/buscar-por-tin/:tin  # Buscar por TIN
+GET    /api/v1/operadores-estrangeiros/buscar-por-tin/:tin  # Buscar por CPF/CNPJ ou TIN
 POST   /api/v1/operadores-estrangeiros              # Criar novo
 PUT    /api/v1/operadores-estrangeiros/:id          # Atualizar (nova versão)
 DELETE /api/v1/operadores-estrangeiros/:id          # Desativar
@@ -114,19 +114,21 @@ GET    /api/v1/operadores-estrangeiros/aux/catalogos         # Lista de catálog
 
 ### Filtros Disponíveis
 
-- **Busca por texto**: Nome, TIN, país ou cidade
+- A busca por texto inclui o nome, o CPF/CNPJ ou TIN e o país.
 - **Situação**: Rascunho, Ativado, Desativado
 - **País**: Filtro por país de origem
 
 ## Regras de Negócio
 
-### TIN (Trader Identification Number)
+### Identificação do operador por país
 
-O TIN segue o padrão internacional da OMA (Organização Mundial de Aduanas):
-- **Formato**: Código do país (2 letras) + Identificador nacional
-- **Exemplo Brasil**: BR12345678000101 (BR + CNPJ)
-- **Exemplo EUA**: US123456789 (US + EIN)
-- **Exemplo China**: CN91110000123456789A (CN + identificador local)
+Para `BR`, o formulário exibe **CPF/CNPJ do operador**. Quando preenchido, o documento deve ter dígitos verificadores válidos. A aplicação exibe a máscara (por exemplo, `12.ABC.345/01DE-35`) e grava o valor sem pontuação, preservando os zeros iniciais e as letras em maiúsculas.
+
+Para os demais países, o formulário exibe **Número de identificação (TIN)** e aceita o identificador em formato livre. Nos dois casos, o campo pode ficar vazio.
+
+Cadastros brasileiros antigos podiam ter o prefixo `BR` antes do documento. A tela reconhece esse prefixo quando o CPF ou CNPJ seguinte é válido e grava o documento no formato atual ao salvar a edição. Um CNPJ de 14 caracteres iniciado pelas letras `BR` conserva essas letras.
+
+Na importação de um arquivo JSON de operadores do Siscomex, `codigoPais` determina a regra para `tin`. O campo `cpfCnpjRaiz` identifica o titular do catálogo. [Contrato do Catálogo de Produtos](https://docs.portalunico.siscomex.gov.br/api/catp/catp.json)
 
 ### Sistema de Versões
 
@@ -188,19 +190,15 @@ npm install
 
 1. Acesse **Operadores Estrangeiros** no menu
 2. Clique em **"Novo Operador"**
-3. Preencha os dados obrigatórios:
-   - CNPJ Raiz da empresa responsável
-   - País do fabricante/produtor
-   - Nome do operador
+3. Selecione o catálogo e o país do fabricante/produtor e informe o nome do operador. O preenchimento de CPF/CNPJ ou TIN é opcional.
 4. Adicione identificações adicionais se necessário
 5. Salve o operador
 
 ### Buscar Operadores
 
-- **Por TIN**: Digite o TIN completo (ex: BR12345678000101)
+- Para buscar pela identificação, digite o CPF/CNPJ do operador brasileiro ou o TIN do operador estrangeiro.
 - **Por nome**: Busca parcial no nome do operador
 - **Por país**: Filtre por país de origem
-- **Por cidade**: Busca na cidade do operador
 
 ### Integração com Produtos
 
@@ -217,12 +215,12 @@ Os operadores estrangeiros podem ser vinculados aos produtos do catálogo, permi
 - Verificar se os dados iniciais foram inseridos
 - Verificar conexão com banco de dados
 
-**TIN inválido:**
-- Verificar formato: Código país (2 letras) + identificador
-- Verificar se TIN já não está cadastrado (deve ser único)
+**CPF/CNPJ do operador inválido**
+
+Para um operador brasileiro, confira se o CPF tem 11 dígitos, ou se o CNPJ tem 14 caracteres, e verifique os dois dígitos finais.
 
 **Erro de validação:**
-- Verificar campos obrigatórios: CNPJ Raiz, País, Nome
+- Verificar o catálogo, o país e o nome do operador
 - Verificar formato do email se preenchido
 
 ### Logs e Debug

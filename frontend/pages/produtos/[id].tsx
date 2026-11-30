@@ -14,6 +14,7 @@ import { useRouter } from 'next/router';
 import api, { NCM_ATTRIBUTES_TIMEOUT_MS } from '@/lib/api';
 import { PageLoader } from '@/components/ui/PageLoader';
 import { formatCPFOrCNPJ, formatCEP } from '@/lib/validation';
+import { formatarDocumentoOperador } from '@/lib/operador-documento';
 import {
   algumValorIgual,
   algumValorSatisfazCondicao,
@@ -1814,7 +1815,7 @@ export default function ProdutoPage() {
                                       <th className="w-16 px-4 py-2 text-center">Ações</th>
                                       <th className="px-4 py-2">País de Origem</th>
                                       <th className="px-4 py-2">Conhecido</th>
-                                      <th className="px-4 py-2">CPF/CNPJ/TIN</th>
+                                      <th className="px-4 py-2">CPF/CNPJ ou TIN do operador</th>
                                       <th className="px-4 py-2">Código</th>
                                       <th className="px-4 py-2">Código Interno</th>
                                       <th className="px-4 py-2">Nome</th>
@@ -1841,8 +1842,8 @@ export default function ProdutoPage() {
                                         <td className="px-4 py-1">{op.conhecido === 'sim' ? 'Sim' : 'Não'}</td>
                                         <td className="px-4 py-1">
                                           {op.conhecido === 'sim'
-                                            ? op.operador?.tin || formatCPFOrCNPJ(op.operador?.catalogo?.cpf_cnpj || '')
-                                            : ''}
+                                            ? formatarDocumentoOperador(op.operador?.pais?.codigo || op.paisCodigo, op.operador?.tin) || '—'
+                                            : '—'}
                                         </td>
                                         <td className="px-4 py-1">{op.conhecido === 'sim' ? op.operador?.codigo || '' : ''}</td>
                                         <td className="px-4 py-1">{op.conhecido === 'sim' ? op.operador?.codigoInterno || '' : ''}</td>

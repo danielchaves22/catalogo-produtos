@@ -3,11 +3,15 @@ import { OperadorEstrangeiro, OperadorEstrangeiroStatus, Pais, Subdivisao, Agenc
 import { catalogoPrisma } from '../utils/prisma';
 import { logger } from '../utils/logger';
 import { PrismaError } from '../types/prisma-error';
+import { formatCPFOrCNPJ, normalizarCpfCnpj } from '../utils/validation';
+import { normalizarIdentificacaoOperador, operadorBrasileiro } from '../validators/operador-estrangeiro.validator';
+
+export class ConflitoEdicaoOperadorError extends Error {}
 
 export interface CreateOperadorEstrangeiroDTO {
   catalogoId: number;
   paisCodigo: string;
-  tin?: string;
+  tin?: string | null;
   nome: string;
   email?: string;
   codigoInterno?: string;
@@ -81,8 +85,18 @@ export class OperadorEstrangeiroService {
   // Buscar por TIN
   async buscarPorTin(tin: string, superUserId: number): Promise<OperadorEstrangeiroCompleto[]> {
     try {
+      const documento = normalizarCpfCnpj(tin);
+      const variantesBR = new Set([documento, formatCPFOrCNPJ(documento)]);
+      variantesBR.delete('');
+      variantesBR.delete(tin);
       return await catalogoPrisma.operadorEstrangeiro.findMany({
-        where: { tin: { contains: tin }, catalogo: { superUserId } },
+        where: {
+          catalogo: { superUserId },
+          OR: [
+            { tin: { contains: tin } },
+            ...Array.from(variantesBR, valor => ({ paisCodigo: 'BR', tin: { contains: valor } }))
+          ]
+        },
         include: {
           catalogo: true,
           pais: true,
@@ -98,12 +112,13 @@ export class OperadorEstrangeiroService {
 
   // Criar
   async criar(data: CreateOperadorEstrangeiroDTO): Promise<OperadorEstrangeiroCompleto> {
+    const tin = normalizarIdentificacaoOperador(data.paisCodigo, data.tin);
     try {
       const operador = await catalogoPrisma.operadorEstrangeiro.create({
         data: {
           catalogoId: data.catalogoId,
           paisCodigo: data.paisCodigo,
-          tin: data.tin,
+          tin,
           nome: data.nome,
           email: data.email,
           codigoInterno: data.codigoInterno,
@@ -133,18 +148,21 @@ export class OperadorEstrangeiroService {
 
   // Atualizar (sem nova versão)
   async atualizar(id: number, data: UpdateOperadorEstrangeiroDTO): Promise<OperadorEstrangeiroCompleto> {
-    try {
-      const atual = await this.buscarPorId(id, data.superUserId!);
-      if (!atual) throw new Error(`Operador estrangeiro ID ${id} não encontrado`);
+    const atual = await this.buscarPorId(id, data.superUserId!);
+    if (!atual) throw new Error(`Operador estrangeiro ID ${id} não encontrado`);
+    const paisCodigo = data.paisCodigo ?? atual.paisCodigo;
+    const mudouTipo = operadorBrasileiro(atual.paisCodigo) !== operadorBrasileiro(paisCodigo);
+    const tin = normalizarIdentificacaoOperador(paisCodigo, data.tin === undefined && mudouTipo ? null : data.tin);
 
+    try {
       const opt = (v: unknown) => (v === '' ? null : (v as any));
 
       const atualizado = await catalogoPrisma.operadorEstrangeiro.update({
-        where: { id },
+        where: { id, paisCodigo: atual.paisCodigo, catalogo: { superUserId: data.superUserId } },
         data: {
           catalogoId: (data.catalogoId ?? undefined),
           paisCodigo: (data.paisCodigo ?? undefined),
-          tin: (data.tin ?? undefined),
+          tin,
           nome: (data.nome ?? undefined),
           email: (data.email ?? undefined),
           codigoInterno: (data.codigoInterno ?? undefined),
@@ -173,13 +191,11 @@ export class OperadorEstrangeiroService {
 
       return atualizado;
     } catch (error: unknown) {
-      logger.error(`Erro ao atualizar operador estrangeiro ID ${id}:`, error);
-
       const prismaError = error as PrismaError;
       if (prismaError.code === 'P2025') {
-        throw new Error(`Operador estrangeiro ID ${id} não encontrado`);
+        throw new ConflitoEdicaoOperadorError('O operador foi alterado durante a edição. Recarregue o cadastro.');
       }
-
+      logger.error(`Erro ao atualizar operador estrangeiro ID ${id}:`, error);
       throw new Error(`Falha ao atualizar operador estrangeiro ID ${id}`);
     }
   }

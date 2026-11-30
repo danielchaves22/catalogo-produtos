@@ -98,6 +98,36 @@ describe('CPF e raiz do CNPJ nos arquivos do SISCOMEX', () => {
     }
   );
 
+  it('importa a identificação opcional pelo país e aponta o documento inválido por operador', async () => {
+    const operadores = [
+      { codigoPais: 'BR', tin: '12.abc.345/01de-35' },
+      { codigoPais: 'BR', tin: '529.982.247-25' },
+      { codigoPais: 'BR', tin: '04.252.011/0001-10' },
+      { codigoPais: 'BR', tin: '12.ABC.345/01DE-36' },
+      { codigoPais: 'BR' },
+      { codigoPais: 'AR', tin: 'Ar/23.45-X' },
+      { codigoPais: 'AR' },
+    ].map((item, i) => ({ ...item, seq: i + 1, codigo: 'OE_' + (i + 1), nome: 'Operador ' + (i + 1) }));
+    banco.pais.findMany.mockResolvedValue([{ codigo: 'BR' }, { codigo: 'AR' }]);
+    const catalogo = { id: 5, cpf_cnpj: '04.252.011/0001-10', certificadoId: null };
+    const produtos = exportacao.transformarParaSiscomex([{ ...produto, catalogo }]);
+    const resultado = await importar(catalogo.cpf_cnpj, {
+      produtos: arquivoJson('produtos.json', produtos),
+      operadores: arquivoJson('operadores.json', operadores.map(item => ({ ...item, cpfCnpjRaiz: '04252011' }))),
+    });
+
+    expect(resultado.resultadoFinal).toBe('ATENCAO');
+    expect(resultado.resumo.operadores).toMatchObject({
+      criados: 6, comErro: 1,
+      pendencias: [{ referencia: 'OE-4', motivo: expect.stringContaining('CPF/CNPJ') }],
+    });
+    const criarOperador = banco.operadorEstrangeiro.create as jest.Mock;
+    expect(criarOperador.mock.calls.map(([{ data }]) => [data.codigo, data.tin])).toEqual([
+      ['OE_1', '12ABC34501DE35'], ['OE_2', '52998224725'], ['OE_3', '04252011000110'],
+      ['OE_5', undefined], ['OE_6', 'Ar/23.45-X'], ['OE_7', undefined],
+    ]);
+  });
+
   it('rejeita documento malformado no catálogo e raiz malformada no arquivo', async () => {
     const produtos = arquivoJson('produtos.json', [{ cpfCnpjRaiz: '12ABC345' }]);
     await expect(importar('12ABC', { produtos })).rejects.toThrow(/catálogo selecionado é inválido/);

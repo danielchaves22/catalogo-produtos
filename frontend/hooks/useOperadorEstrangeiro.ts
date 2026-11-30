@@ -34,7 +34,7 @@ export interface OperadorEstrangeiro {
     nome: string;
     ambiente: 'HOMOLOGACAO' | 'PRODUCAO';
   };
-  tin?: string;
+  tin?: string | null;
   nome: string;
   email?: string;
   codigoInterno?: string;
@@ -125,7 +125,7 @@ export function useOperadorEstrangeiro() {
 
   async function buscarOperadoresPorTin(tin: string) {
     try {
-      const response = await api.get(`/operadores-estrangeiros/buscar-por-tin/${tin}`);
+      const response = await api.get(`/operadores-estrangeiros/buscar-por-tin/${encodeURIComponent(tin)}`);
       return response.data as OperadorEstrangeiro[];
     } catch (err) {
       console.error(`Erro ao buscar operadores por TIN ${tin}:`, err);

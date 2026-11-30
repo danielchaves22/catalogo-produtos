@@ -11,7 +11,8 @@ import { Breadcrumb } from '@/components/ui/Breadcrumb';
 import { useToast } from '@/components/ui/ToastContext';
 import { ArrowLeft, Save, Plus, Trash2 } from 'lucide-react';
 import api from '@/lib/api';
-import { isValidCEP, onlyNumbers, validationMessages, formatCPFOrCNPJ } from '@/lib/validation';
+import { formatarDocumentoOperador, isOperadorBrasileiro } from '@/lib/operador-documento';
+import { isValidCEP, isValidCPFOrCNPJ, normalizarCpfCnpj, onlyNumbers, validationMessages, formatCPFOrCNPJ } from '@/lib/validation';
 import { useWorkingCatalog } from '@/contexts/WorkingCatalogContext';
 
 interface Pais {
@@ -147,6 +148,7 @@ export default function OperadorEstrangeiroFormPage() {
   const isNew = !id || id === 'novo';
   const { addToast } = useToast();
   const { workingCatalog } = useWorkingCatalog();
+  const operadorBrasileiro = isOperadorBrasileiro(formData.paisCodigo);
   const formId = 'operador-estrangeiro-form';
   const salvarLabel = submitting ? 'Salvando...' : 'Salvar Operador';
 
@@ -208,7 +210,7 @@ export default function OperadorEstrangeiroFormPage() {
       setFormData({
         catalogoId: data.catalogoId,
         paisCodigo: data.paisCodigo,
-        tin: data.tin || '',
+        tin: formatarDocumentoOperador(data.paisCodigo, data.tin),
         nome: data.nome,
         email: data.email || '',
         codigoInterno: data.codigoInterno || '',
@@ -261,11 +263,6 @@ export default function OperadorEstrangeiroFormPage() {
     const { name, value } = e.target;
     setFormData(prev => ({ ...prev, [name]: value }));
     
-    // Se mudou o país, limpar subdivisão selecionada
-    if (name === 'paisCodigo') {
-      setFormData(prev => ({ ...prev, subdivisaoCodigo: '' }));
-    }
-    
     // Limpa o erro do campo quando o valor muda
     if (errors[name]) {
       setErrors(prev => {
@@ -274,6 +271,17 @@ export default function OperadorEstrangeiroFormPage() {
         return newErrors;
       });
     }
+  }
+
+  function alterarPais(e: React.ChangeEvent<HTMLSelectElement>) {
+    const paisCodigo = e.target.value;
+    setFormData(prev => ({
+      ...prev,
+      paisCodigo,
+      subdivisaoCodigo: '',
+      tin: isOperadorBrasileiro(prev.paisCodigo) === isOperadorBrasileiro(paisCodigo) ? prev.tin : '',
+    }));
+    setErrors(({ paisCodigo: _pais, tin: _tin, subdivisaoCodigo: _subdivisao, ...restantes }) => restantes);
   }
 
   // Handler específico para MaskedInput
@@ -332,6 +340,11 @@ export default function OperadorEstrangeiroFormPage() {
     if (!formData.paisCodigo) {
       newErrors.paisCodigo = 'País é obrigatório';
     }
+
+    if (operadorBrasileiro && formData.tin?.trim()) {
+      const validacao = isValidCPFOrCNPJ(formData.tin);
+      if (!validacao.valid) newErrors.tin = validacao.message || validationMessages.cpfCnpj.invalid;
+    }
     
     if (!formData.nome.trim()) {
       newErrors.nome = 'Nome é obrigatório';
@@ -359,12 +372,11 @@ export default function OperadorEstrangeiroFormPage() {
       
       const payload = {
         ...formData,
+        tin: operadorBrasileiro ? normalizarCpfCnpj(formData.tin) : formData.tin,
         identificacoesAdicionais: formData.identificacoesAdicionais.filter(
           item => item.numero.trim() && item.agenciaEmissoraCodigo
         )
       };
-      
-      console.log('Payload sendo enviado:', payload); // Debug
       
       if (isNew) {
         await api.post('/operadores-estrangeiros', payload);
@@ -553,20 +565,32 @@ const catalogoOptions = [
               label="País do Fabricante/Produtor"
               name="paisCodigo"
               value={formData.paisCodigo}
-              onChange={handleChange}
+              onChange={alterarPais}
               options={paisOptions}
               error={errors.paisCodigo}
               required
             />
             
-            <Input
-              label="Número de Identificação (TIN)"
-              name="tin"
-              value={formData.tin || ''}
-              onChange={handleChange}
-              error={errors.tin}
-              placeholder="Ex: BR12345678000101"
-            />
+            {operadorBrasileiro ? (
+              <MaskedInput
+                id="operador-documento"
+                name="tin"
+                label="CPF/CNPJ do operador"
+                mask="cpf-cnpj"
+                value={formData.tin || ''}
+                onChange={handleMaskedChange('tin')}
+                error={errors.tin}
+              />
+            ) : (
+              <Input
+                id="operador-documento"
+                name="tin"
+                label="Número de Identificação (TIN)"
+                value={formData.tin || ''}
+                onChange={handleChange}
+                error={errors.tin}
+              />
+            )}
             
             <Input
               label="Nome"

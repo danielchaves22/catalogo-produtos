@@ -84,14 +84,15 @@ const schema = z.object({
 ### Operador Estrangeiro
 
 **Campos validados:**
-- **CNPJ Raiz**: Validação de CNPJ (dropdown de catálogos existentes)
+- O catálogo selecionado identifica o titular por CPF ou CNPJ.
 - **CEP**: Máscara + validação de formato
 - **Email**: Validação de formato de email
-- **TIN**: Formato livre (varia por país)
+- No Brasil, o CPF ou CNPJ do operador é opcional. Quando informado, recebe máscara e validação dos dígitos verificadores.
+- Nos demais países, o TIN é opcional e tem formato livre.
 
 **Implementação:**
 - CEP com máscara automática
-- Validação de CNPJ no dropdown
+- Exibição do documento do titular com máscara na seleção do catálogo
 - Campos opcionais com validação condicional
 
 ## Algoritmos de Validação

@@ -10,6 +10,8 @@ import { catalogoPrisma } from '../utils/prisma';
 import { logger } from '../utils/logger';
 import { normalizarVersaoSiscomex } from '../utils/versao-siscomex';
 import { extrairCpfCnpjRaiz } from '../utils/validation';
+import { ValidationError } from '../types/validation-error';
+import { normalizarIdentificacaoOperador } from '../validators/operador-estrangeiro.validator';
 import { ProdutoService } from './produto.service';
 import { NcmLegacyService } from './ncm-legacy.service';
 
@@ -128,6 +130,7 @@ interface ProdutoSiscomexRegistro {
 interface OperadorSiscomexRegistro {
   seq?: number | string | null;
   cpfCnpjRaiz?: string | null;
+  tin?: string | null;
   codigo?: string | null;
   versao?: string | number | null;
   nome?: string | null;
@@ -701,11 +704,19 @@ export class ProdutoImportacaoSiscomexArquivoService {
       const codigoInterno = this.normalizarCodigo(registro.codigoInterno);
       const nome = this.normalizarTextoLivre(registro.nome);
       const subdivisaoCodigo = this.normalizarCodigoNormalizado(registro.codigoSubdivisaoPais);
+      let tin: string | null | undefined;
 
       if (!paisCodigo) {
         mensagens.push('Codigo do pais nao informado.');
       } else if (!codigosPaisValidos.has(paisCodigo)) {
         mensagens.push(`Codigo do pais nao reconhecido localmente: ${paisCodigo}.`);
+      } else {
+        try {
+          tin = normalizarIdentificacaoOperador(paisCodigo, registro.tin);
+        } catch (erro) {
+          if (!(erro instanceof ValidationError)) throw erro;
+          mensagens.push(erro.message);
+        }
       }
 
       if (!nome) {
@@ -801,6 +812,7 @@ export class ProdutoImportacaoSiscomexArquivoService {
           data: {
             catalogoId: catalogo.id,
             paisCodigo: paisCodigo!,
+            tin,
             nome: nome!,
             email: this.normalizarTextoLivre(registro.email),
             codigoInterno,

@@ -21,8 +21,69 @@ const swaggerOptions: Options = {
     servers: [
       { url: `http://localhost:3000${API_PREFIX}`, description: 'Servidor local' }
     ],
+    paths: {
+      '/operadores-estrangeiros': {
+        post: {
+          summary: 'Cadastrar operador estrangeiro',
+          requestBody: {
+            required: true,
+            content: { 'application/json': { schema: { allOf: [
+              { $ref: '#/components/schemas/DadosOperadorEstrangeiro' },
+              { type: 'object', required: ['catalogoId', 'paisCodigo', 'nome'] }
+            ] } } }
+          },
+          responses: {
+            '201': { description: 'Operador cadastrado' },
+            '400': { description: 'Dados do operador inválidos' }
+          }
+        }
+      },
+      '/operadores-estrangeiros/{id}': {
+        put: {
+          summary: 'Atualizar operador estrangeiro',
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer' } }],
+          requestBody: {
+            required: true,
+            content: { 'application/json': { schema: { $ref: '#/components/schemas/DadosOperadorEstrangeiro' } } }
+          },
+          responses: {
+            '200': { description: 'Operador atualizado' },
+            '400': { description: 'Dados do operador inválidos' },
+            '404': { description: 'Operador não encontrado' },
+            '409': { description: 'O operador mudou durante a edição. Recarregue o cadastro.' }
+          }
+        }
+      }
+    },
     components: {
       schemas: {
+        DadosOperadorEstrangeiro: {
+          type: 'object',
+          properties: {
+            catalogoId: { type: 'integer' },
+            paisCodigo: { type: 'string', example: 'BR' },
+            nome: { type: 'string' },
+            tin: {
+              type: 'string', nullable: true,
+              description: 'Identificação opcional do próprio operador. Para BR, aceita CPF ou CNPJ válido com ou sem máscara, inclusive CNPJ alfanumérico. Para os demais países, aceita TIN em formato livre. Envie null para apagar a identificação.'
+            },
+            email: { type: 'string' },
+            codigoInterno: { type: 'string' },
+            codigoPostal: { type: 'string' },
+            logradouro: { type: 'string' },
+            cidade: { type: 'string' },
+            subdivisaoCodigo: { type: 'string' },
+            situacao: { type: 'string', enum: ['RASCUNHO', 'ATIVADO', 'DESATIVADO'] },
+            dataReferencia: { type: 'string', format: 'date-time' },
+            identificacoesAdicionais: {
+              type: 'array',
+              items: {
+                type: 'object', required: ['numero', 'agenciaEmissoraCodigo'],
+                properties: { numero: { type: 'string' }, agenciaEmissoraCodigo: { type: 'string' } }
+              }
+            }
+          }
+        },
         // Schemas existentes
         AuthRequest: {
           type: 'object',

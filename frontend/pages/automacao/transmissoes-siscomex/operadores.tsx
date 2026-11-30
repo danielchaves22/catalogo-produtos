@@ -12,6 +12,7 @@ import { useWorkingCatalog } from '@/contexts/WorkingCatalogContext';
 import { useOperadorEstrangeiro, OperadorEstrangeiro } from '@/hooks/useOperadorEstrangeiro';
 import { AlertCircle, ArrowLeft, Check, Download } from 'lucide-react';
 import api from '@/lib/api';
+import { documentoOperadorContem, formatarDocumentoOperador } from '@/lib/operador-documento';
 
 interface CatalogoResumo {
   id: number;
@@ -87,7 +88,7 @@ export default function NovaTransmissaoOperadoresPage() {
       const atendeBusca =
         !termo ||
         op.nome.toLowerCase().includes(termo) ||
-        (op.tin || '').toLowerCase().includes(termo) ||
+        documentoOperadorContem(op.pais?.codigo, op.tin, termo) ||
         (op.pais?.nome || '').toLowerCase().includes(termo);
       const atendeSituacao = !situacao || op.situacao === situacao;
       return atendeBusca && atendeSituacao;
@@ -190,7 +191,7 @@ export default function NovaTransmissaoOperadoresPage() {
       <Card className="mb-6">
         <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
           <Input
-            label="Busca por nome, TIN ou país"
+            label="Busca por nome, CPF/CNPJ, TIN ou país"
             placeholder="Digite para filtrar"
             value={busca}
             onChange={e => setBusca(e.target.value)}
@@ -256,7 +257,7 @@ export default function NovaTransmissaoOperadoresPage() {
                     <input type="checkbox" checked={todosSelecionados} onChange={selecionarTodos} />
                   </th>
                   <th className="px-4 py-3">Nome</th>
-                  <th className="px-4 py-3">TIN</th>
+                  <th className="px-4 py-3">CPF/CNPJ ou TIN do operador</th>
                   <th className="px-4 py-3">País</th>
                   <th className="px-4 py-3">Situação</th>
                 </tr>
@@ -273,7 +274,7 @@ export default function NovaTransmissaoOperadoresPage() {
                       />
                     </td>
                     <td className="px-4 py-3 text-gray-200">{op.nome}</td>
-                    <td className="px-4 py-3 text-gray-200">{op.tin || '-'}</td>
+                    <td className="px-4 py-3 text-gray-200">{formatarDocumentoOperador(op.pais?.codigo, op.tin) || '—'}</td>
                     <td className="px-4 py-3 text-gray-200">{op.pais?.nome || '-'}</td>
                     <td className="px-4 py-3 text-gray-200">{op.situacao}</td>
                   </tr>

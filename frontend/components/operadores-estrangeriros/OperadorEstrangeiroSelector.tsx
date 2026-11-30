@@ -1,5 +1,6 @@
 // frontend/components/operador-estrangeiro/OperadorEstrangeiroSelector.tsx
 import React, { useState, useEffect } from 'react';
+import { documentoOperadorContem, formatarDocumentoOperador, isOperadorBrasileiro } from '@/lib/operador-documento';
 import { Search, Globe, Check } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -26,17 +27,23 @@ export function OperadorEstrangeiroSelector({
   const [operadores, setOperadores] = useState<OperadorEstrangeiro[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { buscarOperadores, buscarOperadoresPorTin } = useOperadorEstrangeiro();
+  const { buscarOperadores } = useOperadorEstrangeiro();
 
   useEffect(() => {
     carregarOperadores();
   }, [catalogoId]);
 
-  async function carregarOperadores() {
+  async function carregarOperadores(termo = '') {
     try {
       setLoading(true);
       const dados = await buscarOperadores(catalogoId ? { catalogoId } : undefined);
-      setOperadores(dados.filter(op => op.situacao === 'ATIVADO'));
+      const filtro = termo.trim().toLowerCase();
+      setOperadores(dados.filter(op => op.situacao === 'ATIVADO' && (
+        !filtro || op.nome.toLowerCase().includes(filtro) ||
+        documentoOperadorContem(op.pais.codigo, op.tin, filtro) ||
+        op.pais.nome.toLowerCase().includes(filtro) ||
+        op.cidade?.toLowerCase().includes(filtro)
+      )));
       setError(null);
     } catch (err) {
       console.error('Erro ao carregar operadores:', err);
@@ -46,48 +53,9 @@ export function OperadorEstrangeiroSelector({
     }
   }
 
-  async function handleBusca() {
-    if (!busca.trim()) {
-      carregarOperadores();
-      return;
-    }
-
-    try {
-      setLoading(true);
-      let resultados: OperadorEstrangeiro[] = [];
-
-      // Se parece com TIN, buscar por TIN
-      if (busca.length >= 5 && /^[A-Z]{2}/.test(busca.toUpperCase())) {
-        resultados = await buscarOperadoresPorTin(busca);
-        if (catalogoId) {
-          resultados = resultados.filter(op => op.catalogoId === catalogoId);
-        }
-      } else {
-        // Buscar todos e filtrar localmente
-        const todos = await buscarOperadores(catalogoId ? { catalogoId } : undefined);
-        resultados = todos.filter(op =>
-          op.situacao === 'ATIVADO' && (
-            op.nome.toLowerCase().includes(busca.toLowerCase()) ||
-            op.tin?.toLowerCase().includes(busca.toLowerCase()) ||
-            op.pais.nome.toLowerCase().includes(busca.toLowerCase()) ||
-            op.cidade?.toLowerCase().includes(busca.toLowerCase())
-          )
-        );
-      }
-
-      setOperadores(resultados.filter(op => op.situacao === 'ATIVADO'));
-      setError(null);
-    } catch (err) {
-      console.error('Erro na busca:', err);
-      setError('Erro ao buscar operadores');
-    } finally {
-      setLoading(false);
-    }
-  }
-
   function handleKeyPress(e: React.KeyboardEvent) {
     if (e.key === 'Enter') {
-      handleBusca();
+      carregarOperadores(busca);
     }
   }
 
@@ -114,14 +82,15 @@ export function OperadorEstrangeiroSelector({
               </div>
               <input
                 type="text"
-                placeholder="Buscar por nome, TIN, país ou cidade..."
+                aria-label="Buscar por nome, CPF/CNPJ, TIN, país ou cidade"
+                placeholder="Buscar por nome, CPF/CNPJ, TIN, país ou cidade..."
                 className="pl-10 pr-4 py-2 w-full bg-[#1e2126] border border-gray-700 text-white rounded-lg focus:outline-none focus:ring focus:border-blue-500"
                 value={busca}
                 onChange={(e) => setBusca(e.target.value)}
                 onKeyPress={handleKeyPress}
               />
             </div>
-            <Button variant="primary" onClick={handleBusca} disabled={loading}>
+            <Button variant="primary" onClick={() => carregarOperadores(busca)} disabled={loading}>
               {loading ? 'Buscando...' : 'Buscar'}
             </Button>
           </div>
@@ -170,7 +139,7 @@ export function OperadorEstrangeiroSelector({
                       
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-sm text-gray-400">
                         <div>
-                          <span className="font-medium">TIN:</span> {operador.tin || 'Não informado'}
+                          <span className="font-medium">{isOperadorBrasileiro(operador.pais.codigo) ? 'CPF/CNPJ do operador' : 'TIN'}:</span> {formatarDocumentoOperador(operador.pais.codigo, operador.tin) || 'Não informado'}
                         </div>
                         <div>
                           <span className="font-medium">País:</span> {operador.pais.nome}
