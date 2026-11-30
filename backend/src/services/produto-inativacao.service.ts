@@ -1,5 +1,6 @@
 import { createHash } from 'crypto';
 import { catalogoPrisma } from '../utils/prisma';
+import { extrairCpfCnpjRaiz } from '../utils/validation';
 import { logger } from '../utils/logger';
 import { CatalogoService } from './catalogo.service';
 import { ProdutoService } from './produto.service';
@@ -140,10 +141,10 @@ export class ProdutoInativacaoService {
       });
     }
 
-    const cpfCnpjRaiz = this.extrairCpfCnpjRaiz(catalogo.cpf_cnpj);
+    const cpfCnpjRaiz = extrairCpfCnpjRaiz(catalogo.cpf_cnpj);
     if (!cpfCnpjRaiz) {
       throw new ProdutoInativacaoError({
-        message: 'Catalogo sem CNPJ valido para inativacao no SISCOMEX.',
+        message: 'Catalogo sem CPF/CNPJ valido para inativacao no SISCOMEX.',
         status: 400,
         codigo: 'NEGOCIO',
       });
@@ -472,23 +473,6 @@ export class ProdutoInativacaoService {
 
   private calcularHashCertificado(pfx: Buffer) {
     return createHash('sha256').update(pfx).digest('hex');
-  }
-
-  private extrairCpfCnpjRaiz(cpfCnpj?: string | null) {
-    if (!cpfCnpj) {
-      return null;
-    }
-
-    const somenteDigitos = cpfCnpj.replace(/\D/g, '');
-    if (!somenteDigitos) {
-      return null;
-    }
-
-    if (somenteDigitos.length <= 11) {
-      return somenteDigitos;
-    }
-
-    return somenteDigitos.slice(0, 8);
   }
 
   private normalizarCodigoSiscomex(codigo?: string | null) {

@@ -572,7 +572,12 @@ describe('ProdutoTransmissaoService', () => {
     })
   })
 
-  it('processa transmissão mista com inclusão e nova versão em sequência', async () => {
+  it.each([
+    ['12.ABC.345/01DE-35', '12ABC345'],
+    ['04.252.011/0001-10', '04252011'],
+    ['529.982.247-25', '52998224725'],
+  ])('processa inclusão e nova versão para o titular %s', async (documento, titular) => {
+    state.catalogos.get(5).cpf_cnpj = documento
     state.produtos.set(1, { id: 1, codigo: null, denominacao: 'Produto 1' })
     state.produtos.set(2, { id: 2, codigo: 'COD-2', denominacao: 'Produto 2' })
     state.blocos.push({
@@ -660,7 +665,7 @@ describe('ProdutoTransmissaoService', () => {
 
     expect(siscomexClientMock.incluirProduto).toHaveBeenCalledTimes(1)
     expect(siscomexClientMock.atualizarProduto).toHaveBeenCalledTimes(1)
-    expect(siscomexClientMock.incluirProduto).toHaveBeenCalledWith('12345678', {
+    expect(siscomexClientMock.incluirProduto).toHaveBeenCalledWith(titular, {
       descricao: 'Produto 1',
       denominacao: 'Produto 1',
       modalidade: 'IMPORTACAO',
@@ -671,7 +676,7 @@ describe('ProdutoTransmissaoService', () => {
       atributosCompostosMultivalorados: [],
       codigosInterno: [],
     })
-    expect(siscomexClientMock.atualizarProduto).toHaveBeenCalledWith('12345678', 'COD-2', {
+    expect(siscomexClientMock.atualizarProduto).toHaveBeenCalledWith(titular, 'COD-2', {
       descricao: 'Produto 2',
       denominacao: 'Produto 2',
       modalidade: 'IMPORTACAO',
@@ -902,6 +907,7 @@ describe('ProdutoTransmissaoService', () => {
   })
 
   it('executa retificação preservando versão decimal retornada pelo SISCOMEX', async () => {
+    state.catalogos.get(5).cpf_cnpj = '12.ABC.345/01DE-35'
     state.produtos.set(3, {
       id: 3,
       catalogoId: 5,
@@ -981,7 +987,7 @@ describe('ProdutoTransmissaoService', () => {
 
     await service.processarTransmissaoJob(1, 99, jest.fn(), 700)
 
-    expect(siscomexClientMock.retificarProduto).toHaveBeenCalledWith('12345678', 'COD-3', '1', {
+    expect(siscomexClientMock.retificarProduto).toHaveBeenCalledWith('12ABC345', 'COD-3', '1', {
       descricao: 'Produto 3',
       denominacao: 'Produto 3',
       modalidade: 'IMPORTACAO',

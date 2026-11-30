@@ -9,6 +9,7 @@ import { useToast } from '@/components/ui/ToastContext';
 import api from '@/lib/api';
 import { isValorPreenchido } from '@/lib/atributos';
 import { formatCPFOrCNPJ } from '@/lib/validation';
+import { catalogoCorrespondeAoFiltro, ncmCorrespondeAoFiltro } from '@/lib/filtro-catalogo';
 import { Eye, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 
 interface AtributoSnapshot {
@@ -150,19 +151,9 @@ export default function ValoresPadraoNcmListaPage() {
     const termo = filtro.trim().toLowerCase();
     if (!termo) return registros;
     return registros.filter(item => {
-      const ncmMatch = formatarNCM(item.ncmCodigo).replace(/\./g, '').includes(termo.replace(/\D/g, ''));
+      const ncmMatch = ncmCorrespondeAoFiltro(item.ncmCodigo, termo);
       const modalidadeMatch = (item.modalidade || '').toLowerCase().includes(termo);
-      const catalogoMatch = item.catalogos?.some(relacao => {
-        const nome = relacao.catalogo?.nome?.toLowerCase() || '';
-        const numero = relacao.catalogo?.numero ? String(relacao.catalogo.numero) : '';
-        const documento = relacao.catalogo?.cpf_cnpj?.replace(/\D/g, '') || '';
-        const termoNumerico = termo.replace(/\D/g, '');
-        return (
-          nome.includes(termo) ||
-          (numero && numero.includes(termo)) ||
-          (documento && termoNumerico && documento.includes(termoNumerico))
-        );
-      });
+      const catalogoMatch = item.catalogos?.some(relacao => catalogoCorrespondeAoFiltro(relacao.catalogo, termo));
       return ncmMatch || modalidadeMatch || Boolean(catalogoMatch);
     });
   }, [filtro, registros]);

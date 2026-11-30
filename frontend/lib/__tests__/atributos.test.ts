@@ -5,7 +5,7 @@ import {
   algumValorSatisfazCondicao,
   isValorPreenchido,
   normalizarValoresMultivalorados,
-} from '../atributos.ts';
+} from '../atributos';
 
 const condicaoIgualB = { operador: '==', valor: 'B' };
 const condicaoMaiorQue5 = { operador: '>', valor: '5' };

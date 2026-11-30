@@ -16,6 +16,7 @@ import { ProdutoService, UpdateProdutoDTO } from './produto.service';
 import { CertificadoService } from './certificado.service';
 import { CatalogoService } from './catalogo.service';
 import { catalogoPrisma } from '../utils/prisma';
+import { extrairCpfCnpjRaiz } from '../utils/validation';
 import { ValidationError } from '../types/validation-error';
 import { createAsyncJob, registerJobLog } from '../jobs/async-job.repository';
 import { storageFactory } from './storage.factory';
@@ -221,10 +222,10 @@ export class ProdutoTransmissaoService {
       throw new ValidationError({ catalogoId: 'Catálogo selecionado não encontrado para transmissão' });
     }
 
-    const cpfCnpjRaiz = this.extrairCpfCnpjRaiz(catalogo.cpf_cnpj);
+    const cpfCnpjRaiz = extrairCpfCnpjRaiz(catalogo.cpf_cnpj);
 
     if (!cpfCnpjRaiz) {
-      throw new ValidationError({ catalogoId: 'Catálogo selecionado está sem CNPJ válido para transmissão ao SISCOMEX' });
+      throw new ValidationError({ catalogoId: 'Catálogo selecionado está sem CPF/CNPJ válido para transmissão ao SISCOMEX' });
     }
 
     const transmissaoAtiva = await catalogoPrisma.produtoTransmissao.findFirst({
@@ -434,9 +435,9 @@ export class ProdutoTransmissaoService {
       erros.versao = 'Produto sem versão SISCOMEX válida para retificação.';
     }
 
-    const cpfCnpjRaiz = this.extrairCpfCnpjRaiz(produto.catalogo?.cpf_cnpj);
+    const cpfCnpjRaiz = extrairCpfCnpjRaiz(produto.catalogo?.cpf_cnpj);
     if (!cpfCnpjRaiz) {
-      erros.catalogoId = 'Catálogo do produto está sem CNPJ válido para retificação no SISCOMEX.';
+      erros.catalogoId = 'Catálogo do produto está sem CPF/CNPJ válido para retificação no SISCOMEX.';
     }
 
     const itemAberto = await catalogoPrisma.produtoTransmissaoItem.findFirst({
@@ -891,12 +892,12 @@ export class ProdutoTransmissaoService {
       return ProdutoTransmissaoStatus.FALHO;
     }
 
-    const cpfCnpjRaiz = this.extrairCpfCnpjRaiz(transmissao.catalogo.cpf_cnpj);
+    const cpfCnpjRaiz = extrairCpfCnpjRaiz(transmissao.catalogo.cpf_cnpj);
 
     if (!cpfCnpjRaiz) {
       await this.marcarComoFalha(
         transmissao.id,
-        'Catálogo sem CNPJ válido para transmissão.',
+        'Catálogo sem CPF/CNPJ válido para transmissão.',
         heartbeat,
         jobId
       );
@@ -1575,10 +1576,10 @@ export class ProdutoTransmissaoService {
       throw new ValidationError({ catalogoId: 'Catálogo selecionado não encontrado para transmissão' });
     }
 
-    const cpfCnpjRaiz = this.extrairCpfCnpjRaiz(catalogo.cpf_cnpj);
+    const cpfCnpjRaiz = extrairCpfCnpjRaiz(catalogo.cpf_cnpj);
     if (!cpfCnpjRaiz) {
       throw new ValidationError({
-        catalogoId: 'Catálogo selecionado está sem CNPJ válido para transmissão ao SISCOMEX',
+        catalogoId: 'Catálogo selecionado está sem CPF/CNPJ válido para transmissão ao SISCOMEX',
       });
     }
 
@@ -1684,10 +1685,10 @@ export class ProdutoTransmissaoService {
       throw new ValidationError({ catalogoId: 'Catálogo selecionado não encontrado para transmissão' });
     }
 
-    const cpfCnpjRaiz = this.extrairCpfCnpjRaiz(catalogo.cpf_cnpj);
+    const cpfCnpjRaiz = extrairCpfCnpjRaiz(catalogo.cpf_cnpj);
     if (!cpfCnpjRaiz) {
       throw new ValidationError({
-        catalogoId: 'Catálogo selecionado está sem CNPJ válido para transmissão ao SISCOMEX',
+        catalogoId: 'Catálogo selecionado está sem CPF/CNPJ válido para transmissão ao SISCOMEX',
       });
     }
 
@@ -1856,9 +1857,9 @@ export class ProdutoTransmissaoService {
       erros.denominacao = 'Altere a denominação do produto para salvar e criar nova versão.';
     }
 
-    const cpfCnpjRaiz = this.extrairCpfCnpjRaiz(produto.catalogo?.cpf_cnpj);
+    const cpfCnpjRaiz = extrairCpfCnpjRaiz(produto.catalogo?.cpf_cnpj);
     if (!cpfCnpjRaiz) {
-      erros.catalogoId = 'Catálogo do produto está sem CNPJ válido para transmissão ao SISCOMEX.';
+      erros.catalogoId = 'Catálogo do produto está sem CPF/CNPJ válido para transmissão ao SISCOMEX.';
     }
 
     const itemAberto = await catalogoPrisma.produtoTransmissaoItem.findFirst({
@@ -2676,7 +2677,7 @@ export class ProdutoTransmissaoService {
       },
     });
 
-    const cpfCnpjRaiz = this.extrairCpfCnpjRaiz(transmissao?.catalogo?.cpf_cnpj ?? null) ?? 'desconhecido';
+    const cpfCnpjRaiz = extrairCpfCnpjRaiz(transmissao?.catalogo?.cpf_cnpj ?? null) ?? 'desconhecido';
     await this.finalizarTransmissao(transmissaoId, cpfCnpjRaiz, jobId);
 
     if (jobId) {
@@ -2864,20 +2865,6 @@ export class ProdutoTransmissaoService {
 
   private calcularHashCertificado(pfx: Buffer) {
     return createHash('sha256').update(pfx).digest('hex');
-  }
-
-  private extrairCpfCnpjRaiz(cpfCnpj?: string | null) {
-    if (!cpfCnpj) {
-      return null;
-    }
-
-    const somenteDigitos = cpfCnpj.replace(/\D/g, '');
-
-    if (somenteDigitos.length <= 11) {
-      return somenteDigitos;
-    }
-
-    return somenteDigitos.slice(0, 8);
   }
 
   private normalizarCodigoSiscomex(codigo?: string | null) {

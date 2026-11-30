@@ -93,8 +93,13 @@ describe('ProdutoInativacaoService', () => {
     expect(produtoServiceMock.marcarComoTransmitido).not.toHaveBeenCalled()
   })
 
-  it('reconcilia e sincroniza local quando erro tecnico ocorre mas SISCOMEX confirma desativacao', async () => {
+  it.each([
+    ['12.ABC.345/01DE-35', '12ABC345'],
+    ['04.252.011/0001-10', '04252011'],
+    ['529.982.247-25', '52998224725'],
+  ])('inativa e consulta o mesmo titular %s na reconciliação', async (documento, titular) => {
     const service = criarService()
+    catalogoServiceMock.buscarPorId.mockResolvedValue({ id: 10, cpf_cnpj: documento })
     siscomexClientMock.desativarProduto.mockRejectedValue(
       criarErroSiscomex('timeout na chamada', 504)
     )
@@ -105,6 +110,12 @@ describe('ProdutoInativacaoService', () => {
     const resultado = await service.inativarProduto(1, 99)
 
     expect(resultado.reconciliado).toBe(true)
+    expect(siscomexClientMock.desativarProduto).toHaveBeenCalledWith(titular, '999')
+    expect(siscomexClientMock.consultarProdutos).toHaveBeenCalledWith({
+      cpfCnpjRaiz: titular,
+      codigoProduto: '999',
+      incluirDesativados: true,
+    })
     expect(produtoServiceMock.marcarComoTransmitido).toHaveBeenCalledWith(
       1,
       99,

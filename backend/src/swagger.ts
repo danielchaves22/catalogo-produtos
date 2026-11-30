@@ -4,6 +4,12 @@ import swaggerJsdoc, { Options } from 'swagger-jsdoc';
 import swaggerUi from 'swagger-ui-express';
 import { API_PREFIX } from './config';
 
+const documentoCatalogo = {
+  type: 'string',
+  description: 'CPF de 11 dígitos ou CNPJ de 12 caracteres alfanuméricos e 2 dígitos verificadores. Aceita entrada com ou sem máscara.',
+  example: '12ABC34501DE35'
+};
+
 const swaggerOptions: Options = {
   definition: {
     openapi: '3.0.0',
@@ -56,7 +62,7 @@ const swaggerOptions: Options = {
           properties: {
             id: { type: 'integer' },
             nome: { type: 'string' },
-            cpf_cnpj: { type: 'string', nullable: true },
+            cpf_cnpj: { ...documentoCatalogo, nullable: true },
             numero: { type: 'integer' },
             status: { $ref: '#/components/schemas/CatalogoStatus' },
             ultima_alteracao: { type: 'string', format: 'date-time' }
@@ -68,7 +74,7 @@ const swaggerOptions: Options = {
           required: ['nome', 'status'],
           properties: {
             nome: { type: 'string' },
-            cpf_cnpj: { type: 'string' },
+            cpf_cnpj: documentoCatalogo,
             status: { $ref: '#/components/schemas/CatalogoStatus' }
           }
         },
@@ -78,7 +84,7 @@ const swaggerOptions: Options = {
           required: ['nome', 'status'],
           properties: {
             nome: { type: 'string' },
-            cpf_cnpj: { type: 'string' },
+            cpf_cnpj: documentoCatalogo,
             status: { $ref: '#/components/schemas/CatalogoStatus' }
           }
         },

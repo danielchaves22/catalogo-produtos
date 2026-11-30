@@ -9,6 +9,7 @@ import {
 import { catalogoPrisma } from '../utils/prisma';
 import { logger } from '../utils/logger';
 import { normalizarVersaoSiscomex } from '../utils/versao-siscomex';
+import { extrairCpfCnpjRaiz } from '../utils/validation';
 import { ProdutoService } from './produto.service';
 import { NcmLegacyService } from './ncm-legacy.service';
 
@@ -303,24 +304,13 @@ export class ProdutoImportacaoSiscomexArquivoService {
       throw new Error('O arquivo JSON de produtos nao possui registros para importacao.');
     }
 
-    const raizCatalogo = this.obterCpfCnpjRaiz(catalogo.cpf_cnpj);
-    this.validarRaizArquivo(produtosArquivo, 'cpfCnpjRaiz', raizCatalogo, 'produtos');
-    if (operadoresArquivo.length) {
-      this.validarRaizArquivo(
-        operadoresArquivo,
-        'cpfCnpjRaiz',
-        raizCatalogo,
-        'operadores estrangeiros'
-      );
+    const raizCatalogo = extrairCpfCnpjRaiz(catalogo.cpf_cnpj);
+    if (catalogo.cpf_cnpj && !raizCatalogo) {
+      throw new Error('O CPF/CNPJ do catálogo selecionado é inválido para importação.');
     }
-    if (vinculosArquivo.length) {
-      this.validarRaizArquivo(
-        vinculosArquivo,
-        'cpfCnpjRaiz',
-        raizCatalogo,
-        'vinculos de fabricante/produtor'
-      );
-    }
+    this.validarRaizArquivo(produtosArquivo, raizCatalogo, 'produtos');
+    this.validarRaizArquivo(operadoresArquivo, raizCatalogo, 'operadores estrangeiros');
+    this.validarRaizArquivo(vinculosArquivo, raizCatalogo, 'vinculos de fabricante/produtor');
 
     const modalidadesArquivo = Array.from(
       new Set(
@@ -1059,36 +1049,33 @@ export class ProdutoImportacaoSiscomexArquivoService {
     return dados as T[];
   }
 
-  private validarRaizArquivo<T extends object>(
-    registros: T[],
-    campo: keyof T,
+  private validarRaizArquivo(
+    registros: Array<{ cpfCnpjRaiz?: string | number | null }>,
     raizCatalogo: string | null,
     descricao: string
   ) {
-    const raizes = Array.from(
-      new Set(
-        registros
-          .map(registro =>
-            this.normalizarCodigo(
-              (registro as Record<string, unknown>)[campo as string] as
-                | string
-                | number
-                | null
-            )
-          )
-          .filter((valor): valor is string => Boolean(valor))
-      )
-    );
+    const raizes = new Set<string>();
+    for (const { cpfCnpjRaiz } of registros) {
+      if (cpfCnpjRaiz == null) continue;
+      const valor = typeof cpfCnpjRaiz === 'number' ? String(cpfCnpjRaiz) : cpfCnpjRaiz;
+      const raiz = typeof valor === 'string' ? valor.trim() : null;
+      if (raiz === '') continue;
+      if (raiz === null || !/^(?:[a-zA-Z0-9]{8}|\d{11})$/.test(raiz)) {
+        throw new Error(`CPF ou raiz de CNPJ inválido no arquivo de ${descricao}.`);
+      }
+      raizes.add(raiz.toUpperCase());
+    }
 
-    if (raizes.length > 1) {
+    if (raizes.size > 1) {
       throw new Error(
         `O arquivo de ${descricao} contem mais de uma raiz de CNPJ/CPF e nao pode ser importado.`
       );
     }
 
-    if (raizCatalogo && raizes.length === 1 && raizes[0] !== raizCatalogo) {
+    if (raizCatalogo && raizes.size === 1 && !raizes.has(raizCatalogo)) {
+      const [raizArquivo] = raizes;
       throw new Error(
-        `A raiz do arquivo de ${descricao} (${raizes[0]}) nao corresponde ao catalogo selecionado (${raizCatalogo}).`
+        `A raiz do arquivo de ${descricao} (${raizArquivo}) nao corresponde ao catalogo selecionado (${raizCatalogo}).`
       );
     }
   }
@@ -1544,11 +1531,5 @@ export class ProdutoImportacaoSiscomexArquivoService {
       return numero;
     }
     return fallback;
-  }
-
-  private obterCpfCnpjRaiz(valor: string | null) {
-    if (!valor) return null;
-    const apenasDigitos = valor.replace(/\D/g, '');
-    return apenasDigitos.length >= 8 ? apenasDigitos.slice(0, 8) : null;
   }
 }

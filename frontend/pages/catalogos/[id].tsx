@@ -12,7 +12,7 @@ import { Breadcrumb } from '@/components/ui/Breadcrumb';
 import { useToast } from '@/components/ui/ToastContext';
 import { ArrowLeft, Save } from 'lucide-react';
 import api from '@/lib/api';
-import { onlyNumbers, isValidCPFOrCNPJ } from '@/lib/validation';
+import { normalizarCpfCnpj, isValidCPFOrCNPJ } from '@/lib/validation';
 
 interface CatalogoFormData {
   nome: string;
@@ -83,7 +83,7 @@ export default function CatalogoFormPage() {
       setCertificadoId(response.data.certificadoId || null);
       setFormData({
         nome: response.data.nome,
-        cpf_cnpj: onlyNumbers(response.data.cpf_cnpj || ''),
+        cpf_cnpj: normalizarCpfCnpj(response.data.cpf_cnpj),
         status: response.data.status
       });
     } catch (error) {
@@ -236,12 +236,12 @@ export default function CatalogoFormPage() {
           />
 
           <MaskedInput
+            id="catalogo-cpf-cnpj"
             label="CPF/CNPJ"
             mask="cpf-cnpj"
             value={formData.cpf_cnpj}
             onChange={handleMaskedChange('cpf_cnpj')}
             error={errors.cpf_cnpj}
-            placeholder="CPF: 000.000.000-00 ou CNPJ: 00.000.000/0000-00"
           />
 
           <CustomSelect

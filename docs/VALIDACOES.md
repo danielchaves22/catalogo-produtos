@@ -34,7 +34,7 @@ O sistema implementa validações completas para **CPF**, **CNPJ** e **CEP** tan
 
 **Máscaras Disponíveis:**
 - `cpf`: 000.000.000-00
-- `cnpj`: 00.000.000/0000-00  
+- `cnpj` mantém a máscara também para letras, como em `12.ABC.345/01DE-35`.
 - `cpf-cnpj`: Dinâmica (CPF ou CNPJ conforme digitação)
 - `cep`: 00000-000
 
@@ -78,7 +78,7 @@ const schema = z.object({
 **Implementação:**
 - Input com máscara `cpf-cnpj`
 - Validação automática durante digitação  
-- Armazenamento apenas de números no banco
+- Armazenamento sem máscara, com letras maiúsculas e zeros iniciais
 - Formatação na exibição das listagens
 
 ### Operador Estrangeiro
@@ -102,8 +102,9 @@ const schema = z.object({
 - **Rejeita**: CPFs com todos os dígitos iguais (111.111.111-11)
 
 ### CNPJ  
-- **Formato**: 14 dígitos numéricos
-- **Validação**: Algoritmo de dígitos verificadores
+- As primeiras 12 posições aceitam números e letras de A a Z. As duas últimas são dígitos verificadores numéricos.
+- O cálculo usa módulo 11 com o valor ASCII de cada caractere menos 48. O mesmo cálculo valida CNPJs numéricos. [Manual da Receita Federal](https://www.gov.br/receitafederal/pt-br/centrais-de-conteudo/publicacoes/documentos-tecnicos/cnpj/manual-dv-cnpj.pdf)
+- O campo `cpfCnpjRaiz` do Siscomex recebe as oito primeiras posições do CNPJ ou os 11 dígitos do CPF. Os zeros iniciais são preservados.
 - **Rejeita**: CNPJs com todos os dígitos iguais
 
 ### CEP
@@ -130,7 +131,7 @@ Dados recebidos → Validação Zod → Processamento → Resposta
 
 ### 4. Armazenamento
 ```
-Apenas números armazenados → Formatação na consulta
+Documento sem máscara, com letras maiúsculas e zeros iniciais → Máscara na exibição
 ```
 
 ## Exemplos de Uso
@@ -139,12 +140,12 @@ Apenas números armazenados → Formatação na consulta
 ```typescript
 const formData = {
   nome: 'Empresa Exemplo',
-  cpf_cnpj: '11.222.333/0001-81', // Com máscara
+  cpf_cnpj: '12.ABC.345/01DE-35', // Com máscara
   status: 'ATIVO'
 };
 
-// No submit, apenas números são enviados:
-// { nome: 'Empresa Exemplo', cpf_cnpj: '11222333000181', status: 'ATIVO' }
+// O formulário envia o documento sem máscara.
+// { nome: 'Empresa Exemplo', cpf_cnpj: '12ABC34501DE35', status: 'ATIVO' }
 ```
 
 ### Validação Manual
@@ -171,7 +172,6 @@ const cepValido = isValidCEP('01310-100');
 
 ### CNPJ
 - "CNPJ inválido"  
-- "CNPJ deve ter 14 dígitos"
 - "CNPJ é obrigatório"
 
 ### CEP
@@ -217,6 +217,7 @@ curl -X POST http://localhost:3000/api/v1/catalogos \
 - 12345678901 (sem formatação, mas válido)
 
 ### CNPJs Válidos
+- 12.ABC.345/01DE-35
 - 11.222.333/0001-81
 - 00.000.000/0001-91
 - 12.345.678/0001-95
@@ -246,7 +247,7 @@ curl -X POST http://localhost:3000/api/v1/catalogos \
 - Confirmar se as validações estão aplicadas no schema Zod
 
 ### Problema: Dados formatados salvos no banco
-- Verificar se está usando `onlyNumbers()` antes de salvar
+- Conferir se a gravação de CPF/CNPJ usa `normalizarCpfCnpj()` e preserva as letras
 - Confirmar se o handler `handleMaskedChange` está sendo usado
 
 ### Problema: Erro de validação em dados antigos

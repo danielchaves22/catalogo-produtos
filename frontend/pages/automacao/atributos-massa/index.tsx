@@ -9,6 +9,7 @@ import api from '@/lib/api';
 import { Eye, Plus, Search } from 'lucide-react';
 import { Input } from '@/components/ui/Input';
 import { formatCPFOrCNPJ } from '@/lib/validation';
+import { catalogoCorrespondeAoFiltro, ncmCorrespondeAoFiltro } from '@/lib/filtro-catalogo';
 import { PaginationControls } from '@/components/ui/PaginationControls';
 
 type AsyncJobStatus = 'PENDENTE' | 'PROCESSANDO' | 'CONCLUIDO' | 'FALHO' | 'CANCELADO';
@@ -188,20 +189,10 @@ export default function PreenchimentoMassaListaPage() {
     const termo = filtro.trim().toLowerCase();
     if (!termo) return registros;
     return registros.filter(item => {
-      const ncmMatch = formatarNCM(item.ncmCodigo).replace(/\./g, '').includes(termo.replace(/\D/g, ''));
+      const ncmMatch = ncmCorrespondeAoFiltro(item.ncmCodigo, termo);
       const modalidadeMatch = (item.modalidade || '').toLowerCase().includes(termo);
       const modoMatch = descreverModo(item.modoAtribuicao).toLowerCase().includes(termo);
-      const catalogoMatch = item.catalogos?.some(catalogo => {
-        const nome = catalogo.nome?.toLowerCase() || '';
-        const numero = catalogo.numero ? String(catalogo.numero) : '';
-        const documento = catalogo.cpf_cnpj?.replace(/\D/g, '') || '';
-        const termoNumerico = termo.replace(/\D/g, '');
-        return (
-          nome.includes(termo) ||
-          (numero && numero.includes(termo)) ||
-          (documento && termoNumerico && documento.includes(termoNumerico))
-        );
-      });
+      const catalogoMatch = item.catalogos?.some(catalogo => catalogoCorrespondeAoFiltro(catalogo, termo));
       return ncmMatch || modalidadeMatch || modoMatch || Boolean(catalogoMatch);
     });
   }, [filtro, registros]);

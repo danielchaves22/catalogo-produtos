@@ -3,6 +3,10 @@ import { CatalogoStatus, CatalogoAmbiente, Prisma } from '@prisma/client';
 import { catalogoPrisma } from '../utils/prisma';
 import { logger } from '../utils/logger';
 import { normalizarAtributosProdutoPorVersao } from '../utils/produto-atributo-normalizacao';
+import { formatCPFOrCNPJ, normalizarCpfCnpj } from '../utils/validation';
+import { PrismaError } from '../types/prisma-error';
+
+const documentoDuplicado = 'Já existe um catálogo com este CPF/CNPJ';
 
 export interface CreateCatalogoDTO {
   nome: string;
@@ -17,6 +21,34 @@ export interface UpdateCatalogoDTO {
 }
 
 export class CatalogoService {
+  private async prepararDocumento(valor: string | undefined, superUserId: number, idAtual?: number) {
+    if (valor === undefined) return undefined;
+    if (valor === '') return null;
+    const documento = normalizarCpfCnpj(valor);
+    const existente = await catalogoPrisma.catalogo.findFirst({
+      where: {
+        cpf_cnpj: { in: [documento, formatCPFOrCNPJ(documento)] },
+        superUserId,
+        id: idAtual === undefined ? undefined : { not: idAtual }
+      },
+      select: { id: true }
+    });
+    if (existente) throw new Error(documentoDuplicado);
+    return documento;
+  }
+
+  private async verificarConflitoDocumento(error: unknown, valor: string | undefined, superUserId: number, idAtual?: number) {
+    const prismaError = error as PrismaError | undefined;
+    if (prismaError?.code === 'P2002' && String(prismaError.meta?.target).includes('cpf_cnpj')) {
+      throw new Error(documentoDuplicado);
+    }
+    if (prismaError?.code === 'P2034' && valor) {
+      // O trigger de numeração também pode disputar locks durante cadastros simultâneos.
+      // Só informe duplicidade se o documento foi efetivamente gravado por outra requisição.
+      await this.prepararDocumento(valor, superUserId, idAtual);
+    }
+  }
+
   /**
    * Lista todos os catálogos
    */
@@ -80,18 +112,11 @@ export class CatalogoService {
         throw new Error('Já existe um catálogo com este nome');
       }
 
-      if (data.cpf_cnpj) {
-        const existenteCpf = await catalogoPrisma.catalogo.findFirst({
-          where: { cpf_cnpj: data.cpf_cnpj, superUserId }
-        });
-        if (existenteCpf) {
-          throw new Error('Já existe um catálogo com este CPF/CNPJ');
-        }
-      }
+      const documento = await this.prepararDocumento(data.cpf_cnpj, superUserId);
       return await catalogoPrisma.catalogo.create({
         data: {
           nome: data.nome,
-          cpf_cnpj: data.cpf_cnpj,
+          cpf_cnpj: documento,
           status: data.status,
           ambiente: CatalogoAmbiente.PRODUCAO,
           ultima_alteracao: new Date(),
@@ -114,6 +139,7 @@ export class CatalogoService {
       if (error instanceof Error && error.message.includes('Já existe')) {
         throw error;
       }
+      await this.verificarConflitoDocumento(error, data.cpf_cnpj, superUserId);
       logger.error('Erro ao criar catálogo:', error);
       throw new Error('Falha ao criar catálogo');
     }
@@ -131,20 +157,13 @@ export class CatalogoService {
         throw new Error('Já existe um catálogo com este nome');
       }
 
-      if (data.cpf_cnpj) {
-        const existenteCpf = await catalogoPrisma.catalogo.findFirst({
-          where: { cpf_cnpj: data.cpf_cnpj, superUserId, id: { not: id } }
-        });
-        if (existenteCpf) {
-          throw new Error('Já existe um catálogo com este CPF/CNPJ');
-        }
-      }
+      const documento = await this.prepararDocumento(data.cpf_cnpj, superUserId, id);
 
       const atualizado = await catalogoPrisma.catalogo.updateMany({
         where: { id, superUserId },
         data: {
           nome: data.nome,
-          cpf_cnpj: data.cpf_cnpj,
+          cpf_cnpj: documento,
           status: data.status,
           ultima_alteracao: new Date()
         }
@@ -172,6 +191,7 @@ export class CatalogoService {
       if (error instanceof Error && error.message.includes('Já existe')) {
         throw error;
       }
+      await this.verificarConflitoDocumento(error, data.cpf_cnpj, superUserId, id);
       logger.error(`Erro ao atualizar catálogo ID ${id}:`, error);
 
       throw new Error(`Falha ao atualizar catálogo ID ${id}`);
@@ -274,12 +294,7 @@ async remover(id: number, superUserId: number): Promise<void> {
 }
 
 async clonar(id: number, nome: string, cpf_cnpj: string, superUserId: number) {
-  const existenteCpf = await catalogoPrisma.catalogo.findFirst({
-    where: { cpf_cnpj, superUserId }
-  });
-  if (existenteCpf) {
-    throw new Error('CNPJ ja esta vinculado a um catalogo !!');
-  }
+  const documento = await this.prepararDocumento(cpf_cnpj, superUserId);
 
   const existenteNome = await catalogoPrisma.catalogo.findFirst({
     where: { nome, superUserId }
@@ -319,7 +334,7 @@ async clonar(id: number, nome: string, cpf_cnpj: string, superUserId: number) {
     const novo = await tx.catalogo.create({
       data: {
         nome,
-        cpf_cnpj,
+        cpf_cnpj: documento,
         status: original.status,
         ambiente: CatalogoAmbiente.PRODUCAO,
         ultima_alteracao: new Date(),
@@ -423,6 +438,9 @@ async clonar(id: number, nome: string, cpf_cnpj: string, superUserId: number) {
     }
 
     return novo;
+  }).catch(async (error: unknown) => {
+    await this.verificarConflitoDocumento(error, cpf_cnpj, superUserId);
+    throw error;
   });
 }
 

@@ -11,7 +11,7 @@ import { MaskedInput } from '@/components/ui/MaskedInput';
 import { Plus, Trash2, AlertCircle, Pencil, FileText, Copy } from 'lucide-react';
 import { useRouter } from 'next/router';
 import api from '@/lib/api';
-import { formatCPFOrCNPJ } from '@/lib/validation';
+import { formatCPFOrCNPJ, isValidCPFOrCNPJ } from '@/lib/validation';
 
 interface Catalogo {
   id: number;
@@ -107,6 +107,11 @@ export default function CatalogosPage() {
 
   async function confirmarClonagem() {
     if (!catalogoParaClonar) return;
+    const validacao = isValidCPFOrCNPJ(novoCpfCnpj);
+    if (!validacao.valid) {
+      addToast(validacao.message || 'CPF ou CNPJ inválido', 'error');
+      return;
+    }
     try {
       await api.post(`/catalogos/${catalogoParaClonar}/clonar`, {
         cpf_cnpj: novoCpfCnpj,
@@ -275,8 +280,9 @@ export default function CatalogosPage() {
               required
             />
             <MaskedInput
-              label="Novo CNPJ"
-              mask="cnpj"
+              id="clonar-cpf-cnpj"
+              label="Novo CPF/CNPJ"
+              mask="cpf-cnpj"
               value={novoCpfCnpj}
               onChange={(val) => setNovoCpfCnpj(val)}
               required

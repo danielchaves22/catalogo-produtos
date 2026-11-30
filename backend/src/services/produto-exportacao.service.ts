@@ -10,6 +10,7 @@ import {
   condicaoAtributoAtendida
 } from '../utils/atributo-condicional';
 import { normalizarAtributosProdutoPorVersao } from '../utils/produto-atributo-normalizacao';
+import { extrairCpfCnpjRaiz } from '../utils/validation';
 
 type ProdutoExportacaoDelegate = {
   create: (...args: any[]) => Promise<any>;
@@ -442,10 +443,9 @@ export class ProdutoExportacaoService {
         })
       );
 
-      const cpfCnpjBase = catalogoSelecionado?.cpf_cnpj ?? produto.catalogo?.cpf_cnpj ?? '';
-      const cpfCnpjSemMascara = cpfCnpjBase ? cpfCnpjBase.replace(/\D/g, '') : '';
-
-      const cpfCnpjRaiz = this.obterCpfCnpjRaiz(cpfCnpjSemMascara);
+      const cpfCnpjRaiz = this.obterRaizParaExportacao(
+        catalogoSelecionado?.cpf_cnpj ?? produto.catalogo?.cpf_cnpj
+      );
       const versao =
         produto.versao !== null && produto.versao !== undefined ? String(produto.versao).trim() : '';
 
@@ -478,20 +478,15 @@ export class ProdutoExportacaoService {
       produto: { codigo: string | null; catalogo: { cpf_cnpj: string | null } | null };
     }>
   ): FabricanteExportacaoDTO[] {
-    return vinculos.map(vinculo => {
-      const cpfCnpjLimpo = vinculo.produto.catalogo?.cpf_cnpj?.replace(/\D/g, '') ?? '';
-      const cpfCnpjRaiz = this.obterCpfCnpjRaiz(cpfCnpjLimpo);
-
-      return {
-        seq: vinculo.id,
-        codigoPais: vinculo.paisCodigo,
-        cpfCnpjRaiz,
-        codigoOperadorEstrangeiro: vinculo.operadorEstrangeiro?.codigo ?? null,
-        conhecido: vinculo.conhecido,
-        codigoProduto: vinculo.produto.codigo ?? null,
-        vincular: true as const,
-      };
-    });
+    return vinculos.map(vinculo => ({
+      seq: vinculo.id,
+      codigoPais: vinculo.paisCodigo,
+      cpfCnpjRaiz: this.obterRaizParaExportacao(vinculo.produto.catalogo?.cpf_cnpj),
+      codigoOperadorEstrangeiro: vinculo.operadorEstrangeiro?.codigo ?? null,
+      conhecido: vinculo.conhecido,
+      codigoProduto: vinculo.produto.codigo ?? null,
+      vincular: true as const,
+    }));
   }
 
   private async obterUsuarioCatalogoId(superUserId: number, usuario: AuthUser): Promise<number | null> {
@@ -544,15 +539,11 @@ export class ProdutoExportacaoService {
     return undefined;
   }
 
-  private obterCpfCnpjRaiz(cpfCnpjSemMascara: string | null | undefined) {
-    if (!cpfCnpjSemMascara) {
-      return null;
+  private obterRaizParaExportacao(documento: string | null | undefined) {
+    const raiz = extrairCpfCnpjRaiz(documento);
+    if (documento && !raiz) {
+      throw new Error('O CPF/CNPJ do catálogo é inválido para exportação.');
     }
-
-    if (cpfCnpjSemMascara.length <= 11) {
-      return cpfCnpjSemMascara;
-    }
-
-    return cpfCnpjSemMascara.slice(0, 8);
+    return raiz;
   }
 }

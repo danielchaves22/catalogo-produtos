@@ -20,6 +20,83 @@ describe('CatalogoService', () => {
     jest.clearAllMocks()
   })
 
+  it.each([
+    ['12.abc.345/01de-35', '12ABC34501DE35', '12.ABC.345/01DE-35'],
+    ['04.252.011/0001-10', '04252011000110', '04.252.011/0001-10'],
+    ['529.982.247-25', '52998224725', '529.982.247-25'],
+  ])('usa a mesma identidade ao criar, editar e clonar com %s', async (entrada, canonico, mascara) => {
+    const dados = { nome: 'Catálogo', cpf_cnpj: entrada, status: CatalogoStatus.ATIVO }
+    const filtroDocumento = { cpf_cnpj: { in: [canonico, mascara] }, superUserId: 50 }
+    const findFirst = catalogoPrisma.catalogo.findFirst as jest.Mock
+    await service.criar(dados, 50)
+    expect(findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: filtroDocumento }))
+    expect(catalogoPrisma.catalogo.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ cpf_cnpj: canonico }),
+    }))
+
+    ;(catalogoPrisma.catalogo.updateMany as jest.Mock).mockResolvedValueOnce({ count: 1 })
+    await service.atualizar(7, dados, 50)
+    expect(findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: { ...filtroDocumento, id: { not: 7 } },
+    }))
+    expect(catalogoPrisma.catalogo.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ cpf_cnpj: canonico }),
+    }))
+
+    findFirst.mockClear()
+    findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ status: 'ATIVO', produtos: [], operadoresEstrangeiros: [] })
+    const tx = { catalogo: { create: jest.fn().mockResolvedValue({ id: 8 }) } }
+    ;(catalogoPrisma.$transaction as jest.Mock).mockImplementationOnce(callback => callback(tx))
+    await service.clonar(7, 'Clone', entrada, 50)
+    expect(findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: filtroDocumento }))
+    expect(tx.catalogo.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ cpf_cnpj: canonico }),
+    })
+  })
+
+  it('recusa clonagem se o mesmo titular já está cadastrado com máscara', async () => {
+    const findFirst = catalogoPrisma.catalogo.findFirst as jest.Mock
+    findFirst.mockImplementationOnce(({ where }) =>
+      where.superUserId === 50 && where.cpf_cnpj.in.includes('12.ABC.345/01DE-35') ? { id: 2 } : null
+    )
+    await expect(service.clonar(1, 'Clone', '12ABC34501DE35', 50)).rejects.toThrow('CPF/CNPJ')
+    expect(catalogoPrisma.$transaction).not.toHaveBeenCalled()
+  })
+
+  it('reconhece duplicidade quando outro cadastro grava o documento durante a criação', async () => {
+    ;(catalogoPrisma.catalogo.create as jest.Mock).mockRejectedValueOnce({
+      code: 'P2002', meta: { target: 'uk_superuser_cpf_cnpj' },
+    })
+    await expect(service.criar({
+      nome: 'Novo', cpf_cnpj: '12.abc.345/01de-35', status: CatalogoStatus.ATIVO,
+    }, 50)).rejects.toThrow('Já existe um catálogo com este CPF/CNPJ')
+  })
+
+  it('só reporta conflito de escrita como duplicidade se o CPF/CNPJ foi gravado', async () => {
+    const dados = { nome: 'Novo', cpf_cnpj: '12ABC34501DE35', status: CatalogoStatus.ATIVO }
+    const create = catalogoPrisma.catalogo.create as jest.Mock
+    const findFirst = catalogoPrisma.catalogo.findFirst as jest.Mock
+    findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce(null).mockResolvedValueOnce({ id: 2 })
+    create.mockRejectedValueOnce({ code: 'P2034' })
+    await expect(service.criar(dados, 50)).rejects.toThrow('Já existe um catálogo com este CPF/CNPJ')
+    create.mockRejectedValueOnce({ code: 'P2034' })
+    await expect(service.criar(dados, 50)).rejects.toThrow('Falha ao criar catálogo')
+  })
+
+  it('grava nulo quando o documento é limpo e preserva o campo omitido na edição', async () => {
+    const dados = { nome: 'Sem documento', status: CatalogoStatus.ATIVO }
+    await service.criar({ ...dados, cpf_cnpj: '' }, 50)
+    expect(catalogoPrisma.catalogo.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ cpf_cnpj: null }),
+    }))
+    const updateMany = catalogoPrisma.catalogo.updateMany as jest.Mock
+    updateMany.mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 1 })
+    await service.atualizar(7, dados, 50)
+    await service.atualizar(7, { ...dados, cpf_cnpj: '' }, 50)
+    expect(updateMany.mock.calls.map(([{ data }]) => data.cpf_cnpj)).toEqual([undefined, null])
+  })
+
   it('nao permite criar catalogo com CPF/CNPJ ja existente', async () => {
     ;(catalogoPrisma.catalogo.findFirst as jest.Mock)
       .mockResolvedValueOnce(null)

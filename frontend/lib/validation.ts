@@ -11,15 +11,22 @@ export function onlyNumbers(value: string | null | undefined): string {
   return value.replace(/\D/g, '');
 }
 
+const formatoCPF = /^\d{11}$/;
+const formatoCNPJ = /^[A-Z0-9]{12}\d{2}$/;
+
+export function normalizarCpfCnpj(value: string | null | undefined): string {
+  return (value || '').trim().replace(/[./-]/g, '').replace(/[a-z]/g, letra => letra.toUpperCase());
+}
+
 /**
  * Valida CPF
  */
 export function isValidCPF(cpf: string | null | undefined): boolean {
   if (!cpf) return false;
   
-  const cleanCPF = onlyNumbers(cpf);
+  const cleanCPF = normalizarCpfCnpj(cpf);
   
-  if (cleanCPF.length !== 11) return false;
+  if (!formatoCPF.test(cleanCPF)) return false;
   if (/^(\d)\1{10}$/.test(cleanCPF)) return false;
   
   let sum = 0;
@@ -41,42 +48,23 @@ export function isValidCPF(cpf: string | null | undefined): boolean {
   return true;
 }
 
-/**
- * Valida CNPJ
- */
+function calcularDigitoCNPJ(base: string): number {
+  let soma = 0;
+  let peso = 2;
+  for (let i = base.length - 1; i >= 0; i--) {
+    // Regra da Receita Federal: '0' vale 0, 'A' vale 17.
+    soma += (base.charCodeAt(i) - 48) * peso;
+    peso = peso === 9 ? 2 : peso + 1;
+  }
+  const resto = soma % 11;
+  return resto < 2 ? 0 : 11 - resto;
+}
+
 export function isValidCNPJ(cnpj: string | null | undefined): boolean {
-  if (!cnpj) return false;
-  
-  const cleanCNPJ = onlyNumbers(cnpj);
-  
-  if (cleanCNPJ.length !== 14) return false;
-  if (/^(\d)\1{13}$/.test(cleanCNPJ)) return false;
-  
-  let sum = 0;
-  let weight = 2;
-  for (let i = 11; i >= 0; i--) {
-    sum += parseInt(cleanCNPJ.charAt(i)) * weight;
-    weight++;
-    if (weight === 10) weight = 2;
-  }
-  let remainder = sum % 11;
-  if (remainder < 2) remainder = 0;
-  else remainder = 11 - remainder;
-  if (remainder !== parseInt(cleanCNPJ.charAt(12))) return false;
-  
-  sum = 0;
-  weight = 2;
-  for (let i = 12; i >= 0; i--) {
-    sum += parseInt(cleanCNPJ.charAt(i)) * weight;
-    weight++;
-    if (weight === 10) weight = 2;
-  }
-  remainder = sum % 11;
-  if (remainder < 2) remainder = 0;
-  else remainder = 11 - remainder;
-  if (remainder !== parseInt(cleanCNPJ.charAt(13))) return false;
-  
-  return true;
+  const documento = normalizarCpfCnpj(cnpj);
+  if (!formatoCNPJ.test(documento) || /^(\d)\1{13}$/.test(documento)) return false;
+  return calcularDigitoCNPJ(documento.slice(0, 12)) === Number(documento[12]) &&
+    calcularDigitoCNPJ(documento.slice(0, 13)) === Number(documento[13]);
 }
 
 /**
@@ -101,16 +89,16 @@ export function isValidCPFOrCNPJ(value: string | null | undefined): { valid: boo
     };
   }
   
-  const cleanValue = onlyNumbers(value);
+  const cleanValue = normalizarCpfCnpj(value);
   
-  if (cleanValue.length === 11) {
+  if (formatoCPF.test(cleanValue)) {
     const valid = isValidCPF(cleanValue);
     return { 
       valid, 
       type: 'CPF',
       message: valid ? undefined : 'CPF inválido'
     };
-  } else if (cleanValue.length === 14) {
+  } else if (formatoCNPJ.test(cleanValue)) {
     const valid = isValidCNPJ(cleanValue);
     return { 
       valid, 
@@ -122,7 +110,7 @@ export function isValidCPFOrCNPJ(value: string | null | undefined): { valid: boo
   return { 
     valid: false, 
     type: null, 
-    message: 'Deve ser um CPF (11 dígitos) ou CNPJ (14 dígitos) válido' 
+    message: 'Informe um CPF de 11 dígitos ou um CNPJ de 14 caracteres.'
   };
 }
 
@@ -132,8 +120,8 @@ export function isValidCPFOrCNPJ(value: string | null | undefined): { valid: boo
 export function formatCPF(cpf: string | null | undefined): string {
   if (!cpf) return '';
   
-  const cleanCPF = onlyNumbers(cpf);
-  if (cleanCPF.length !== 11) return cpf;
+  const cleanCPF = normalizarCpfCnpj(cpf);
+  if (!formatoCPF.test(cleanCPF)) return cpf;
   
   return cleanCPF.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
 }
@@ -144,10 +132,17 @@ export function formatCPF(cpf: string | null | undefined): string {
 export function formatCNPJ(cnpj: string | null | undefined): string {
   if (!cnpj) return '';
   
-  const cleanCNPJ = onlyNumbers(cnpj);
-  if (cleanCNPJ.length !== 14) return cnpj;
+  const cleanCNPJ = normalizarCpfCnpj(cnpj);
+  if (!formatoCNPJ.test(cleanCNPJ)) return cnpj;
   
-  return cleanCNPJ.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5');
+  return formatarCnpjParcial(cleanCNPJ);
+}
+
+export function formatarCnpjParcial(value: string): string {
+  const raiz = [value.slice(0, 2), value.slice(2, 5), value.slice(5, 8)].filter(Boolean).join('.');
+  const ordem = value.slice(8, 12);
+  const verificadores = value.slice(12);
+  return raiz + (ordem ? '/' + ordem : '') + (verificadores ? '-' + verificadores : '');
 }
 
 /**
@@ -168,12 +163,12 @@ export function formatCEP(cep: string | null | undefined): string {
 export function formatCPFOrCNPJ(value: string | null | undefined): string {
   if (!value) return '';
   
-  const cleanValue = onlyNumbers(value);
+  const cleanValue = normalizarCpfCnpj(value);
   
-  if (cleanValue.length === 11) {
+  if (formatoCPF.test(cleanValue)) {
     return formatCPF(cleanValue);
   } else if (cleanValue.length === 14) {
-    return formatCNPJ(cleanValue);
+    return formatCNPJ(value);
   }
   
   return value;
@@ -191,7 +186,7 @@ export const validationMessages = {
   cnpj: {
     invalid: 'CNPJ inválido',
     required: 'CNPJ é obrigatório',
-    format: 'CNPJ deve ter 14 dígitos'
+    format: 'CNPJ deve ter 14 caracteres, com dois dígitos verificadores no final'
   },
   cep: {
     invalid: 'CEP inválido',
@@ -201,6 +196,6 @@ export const validationMessages = {
   cpfCnpj: {
     invalid: 'CPF ou CNPJ inválido',
     required: 'CPF ou CNPJ é obrigatório',
-    format: 'Deve ser um CPF (11 dígitos) ou CNPJ (14 dígitos)'
+    format: 'Informe um CPF de 11 dígitos ou um CNPJ de 14 caracteres.'
   }
 };

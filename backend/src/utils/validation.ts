@@ -10,14 +10,29 @@ export function onlyNumbers(value: string): string {
   return value.replace(/\D/g, '');
 }
 
+const formatoCPF = /^\d{11}$/;
+const formatoCNPJ = /^[A-Z0-9]{12}\d{2}$/;
+
+export function normalizarCpfCnpj(valor: string): string {
+  return valor.trim().replace(/[./-]/g, '').replace(/[a-z]/g, letra => letra.toUpperCase());
+}
+
+// O CATP identifica pessoa física pelo CPF completo e pessoa jurídica pela raiz.
+export function extrairCpfCnpjRaiz(valor: string | null | undefined): string | null {
+  if (!valor) return null;
+  const documento = normalizarCpfCnpj(valor);
+  if (formatoCPF.test(documento)) return documento;
+  return formatoCNPJ.test(documento) ? documento.slice(0, 8) : null;
+}
+
 /**
  * Valida CPF
  */
 export function isValidCPF(cpf: string): boolean {
-  const cleanCPF = onlyNumbers(cpf);
+  const cleanCPF = normalizarCpfCnpj(cpf);
   
   // CPF deve ter 11 dígitos
-  if (cleanCPF.length !== 11) return false;
+  if (!formatoCPF.test(cleanCPF)) return false;
   
   // Verifica se todos os dígitos são iguais
   if (/^(\d)\1{10}$/.test(cleanCPF)) return false;
@@ -43,45 +58,23 @@ export function isValidCPF(cpf: string): boolean {
   return true;
 }
 
-/**
- * Valida CNPJ
- */
+function calcularDigitoCNPJ(base: string): number {
+  let soma = 0;
+  let peso = 2;
+  for (let i = base.length - 1; i >= 0; i--) {
+    // Regra da Receita Federal: '0' vale 0, 'A' vale 17.
+    soma += (base.charCodeAt(i) - 48) * peso;
+    peso = peso === 9 ? 2 : peso + 1;
+  }
+  const resto = soma % 11;
+  return resto < 2 ? 0 : 11 - resto;
+}
+
 export function isValidCNPJ(cnpj: string): boolean {
-  const cleanCNPJ = onlyNumbers(cnpj);
-  
-  // CNPJ deve ter 14 dígitos
-  if (cleanCNPJ.length !== 14) return false;
-  
-  // Verifica se todos os dígitos são iguais
-  if (/^(\d)\1{13}$/.test(cleanCNPJ)) return false;
-  
-  // Valida primeiro dígito verificador
-  let sum = 0;
-  let weight = 2;
-  for (let i = 11; i >= 0; i--) {
-    sum += parseInt(cleanCNPJ.charAt(i)) * weight;
-    weight++;
-    if (weight === 10) weight = 2;
-  }
-  let remainder = sum % 11;
-  if (remainder < 2) remainder = 0;
-  else remainder = 11 - remainder;
-  if (remainder !== parseInt(cleanCNPJ.charAt(12))) return false;
-  
-  // Valida segundo dígito verificador
-  sum = 0;
-  weight = 2;
-  for (let i = 12; i >= 0; i--) {
-    sum += parseInt(cleanCNPJ.charAt(i)) * weight;
-    weight++;
-    if (weight === 10) weight = 2;
-  }
-  remainder = sum % 11;
-  if (remainder < 2) remainder = 0;
-  else remainder = 11 - remainder;
-  if (remainder !== parseInt(cleanCNPJ.charAt(13))) return false;
-  
-  return true;
+  const documento = normalizarCpfCnpj(cnpj);
+  if (!formatoCNPJ.test(documento) || /^(\d)\1{13}$/.test(documento)) return false;
+  return calcularDigitoCNPJ(documento.slice(0, 12)) === Number(documento[12]) &&
+    calcularDigitoCNPJ(documento.slice(0, 13)) === Number(documento[13]);
 }
 
 /**
@@ -103,11 +96,11 @@ export function isValidCEP(cep: string): boolean {
  * Valida CPF ou CNPJ automaticamente
  */
 export function isValidCPFOrCNPJ(value: string): { valid: boolean; type: 'CPF' | 'CNPJ' | null } {
-  const cleanValue = onlyNumbers(value);
+  const cleanValue = normalizarCpfCnpj(value);
   
-  if (cleanValue.length === 11) {
+  if (formatoCPF.test(cleanValue)) {
     return { valid: isValidCPF(cleanValue), type: 'CPF' };
-  } else if (cleanValue.length === 14) {
+  } else if (formatoCNPJ.test(cleanValue)) {
     return { valid: isValidCNPJ(cleanValue), type: 'CNPJ' };
   }
   
@@ -118,8 +111,8 @@ export function isValidCPFOrCNPJ(value: string): { valid: boolean; type: 'CPF' |
  * Formata CPF
  */
 export function formatCPF(cpf: string): string {
-  const cleanCPF = onlyNumbers(cpf);
-  if (cleanCPF.length !== 11) return cpf;
+  const cleanCPF = normalizarCpfCnpj(cpf);
+  if (!formatoCPF.test(cleanCPF)) return cpf;
   
   return cleanCPF.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
 }
@@ -128,10 +121,10 @@ export function formatCPF(cpf: string): string {
  * Formata CNPJ
  */
 export function formatCNPJ(cnpj: string): string {
-  const cleanCNPJ = onlyNumbers(cnpj);
-  if (cleanCNPJ.length !== 14) return cnpj;
+  const cleanCNPJ = normalizarCpfCnpj(cnpj);
+  if (!formatoCNPJ.test(cleanCNPJ)) return cnpj;
   
-  return cleanCNPJ.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5');
+  return cleanCNPJ.replace(/(.{2})(.{3})(.{3})(.{4})(\d{2})/, '$1.$2.$3/$4-$5');
 }
 
 /**
@@ -148,11 +141,11 @@ export function formatCEP(cep: string): string {
  * Formata CPF ou CNPJ automaticamente
  */
 export function formatCPFOrCNPJ(value: string): string {
-  const cleanValue = onlyNumbers(value);
+  const cleanValue = normalizarCpfCnpj(value);
   
-  if (cleanValue.length === 11) {
+  if (formatoCPF.test(cleanValue)) {
     return formatCPF(cleanValue);
-  } else if (cleanValue.length === 14) {
+  } else if (formatoCNPJ.test(cleanValue)) {
     return formatCNPJ(cleanValue);
   }
   

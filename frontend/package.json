@@ -6,7 +6,7 @@
         "dev": "next dev -p 3001",
         "build": "next build",
         "start": "next start",
-        "test": "../backend/node_modules/.bin/ts-node --esm ./lib/__tests__/atributos.test.ts"
+        "test": "node ./lib/__tests__/run.cjs"
     },
     "dependencies": {
         "axios": "^1.8.4",

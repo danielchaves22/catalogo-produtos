@@ -1,6 +1,7 @@
 // frontend/components/ui/MaskedInput.tsx (CORRIGIDO)
 import React, { useState, useEffect } from 'react';
 import { Hint } from './Hint';
+import { formatarCnpjParcial, normalizarCpfCnpj, onlyNumbers } from '@/lib/validation';
 import {
   formatValueWithPattern,
   getPatternMaxLength,
@@ -17,13 +18,6 @@ interface MaskedInputProps
   value: string | undefined;
   onChange: (value: string, formattedValue: string) => void;
   inputClassName?: string;
-}
-
-/**
- * Remove caracteres não numéricos
- */
-function onlyNumbers(value: string): string {
-  return value.replace(/\D/g, '');
 }
 
 /**
@@ -44,15 +38,7 @@ function applyCPFMask(value: string): string {
  * Aplica máscara de CNPJ
  */
 function applyCNPJMask(value: string): string {
-  const numbers = onlyNumbers(value);
-  if (numbers.length <= 14) {
-    return numbers
-      .replace(/(\d{2})(\d)/, '$1.$2')
-      .replace(/(\d{3})(\d)/, '$1.$2')
-      .replace(/(\d{3})(\d)/, '$1/$2')
-      .replace(/(\d{4})(\d{1,2})/, '$1-$2');
-  }
-  return value;
+  return formatarCnpjParcial(normalizarCpfCnpj(value));
 }
 
 /**
@@ -79,13 +65,8 @@ function applyNCMMask(value: string): string {
  * Aplica máscara dinâmica para CPF ou CNPJ
  */
 function applyCPFOrCNPJMask(value: string): string {
-  const numbers = onlyNumbers(value);
-  
-  if (numbers.length <= 11) {
-    return applyCPFMask(value);
-  } else {
-    return applyCNPJMask(value);
-  }
+  const documento = normalizarCpfCnpj(value);
+  return /^\d{0,11}$/.test(documento) ? applyCPFMask(documento) : formatarCnpjParcial(documento);
 }
 
 /**
@@ -119,9 +100,9 @@ function getPlaceholder(mask?: MaskedInputProps['mask']): string {
     case 'cpf':
       return '000.000.000-00';
     case 'cnpj':
-      return '00.000.000/0000-00';
+      return '12.ABC.345/01DE-35';
     case 'cpf-cnpj':
-      return 'CPF: 000.000.000-00 ou CNPJ: 00.000.000/0000-00';
+      return '000.000.000-00 ou 12.ABC.345/01DE-35';
     case 'cep':
       return '00000-000';
     case 'ncm':
@@ -187,7 +168,9 @@ export function MaskedInput({
       onChange(clean, formatted);
     } else {
       const maskedValue = applyMask(inputValue, mask);
-      const cleanValue = onlyNumbers(inputValue);
+      const cleanValue = mask === 'cnpj' || mask === 'cpf-cnpj'
+        ? normalizarCpfCnpj(inputValue)
+        : onlyNumbers(inputValue);
 
       setDisplayValue(maskedValue);
       onChange(cleanValue, maskedValue);
